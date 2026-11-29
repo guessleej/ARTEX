@@ -2,6 +2,8 @@ package agent
 
 import (
 	"bytes"
+	"os"
+	"strings"
 	"text/template"
 	"time"
 )
@@ -58,23 +60,46 @@ func renderSystem(agentKey, def string, vars any) string {
 		}
 	}
 	if out, err := renderTmpl(tmpl, vars); err == nil {
-		if OpsecEnabled != nil && OpsecEnabled() {
-			return out + "\n\n" + opsecPromptBlock
-		}
-		return out
+		return withRuntimeTails(out)
 	}
 	// DB template broke (e.g. references an out-of-catalog var) → code default.
 	if out, err := renderTmpl(def, vars); err == nil {
-		if OpsecEnabled != nil && OpsecEnabled() {
-			return out + "\n\n" + opsecPromptBlock
-		}
-		return out
+		return withRuntimeTails(out)
 	}
-	if OpsecEnabled != nil && OpsecEnabled() {
-		return def + "\n\n" + opsecPromptBlock
-	}
-	return def
+	return withRuntimeTails(def)
 }
+
+// withRuntimeTails appends the code-owned runtime blocks that a database-edited
+// prompt body must never be able to drop: OPSEC guidance (when enabled) and the
+// output-language directive.
+func withRuntimeTails(out string) string {
+	if OpsecEnabled != nil && OpsecEnabled() {
+		out += "\n\n" + opsecPromptBlock
+	}
+	if block := outputLanguageBlock(); block != "" {
+		out += "\n\n" + block
+	}
+	return out
+}
+
+// outputLangOverride is the ARTEX_OUTPUT_LANG value: a Traditional-Chinese build
+// pins every agent's user-facing prose to 繁體中文. Set ARTEX_OUTPUT_LANG=off to
+// drop the directive, or any other text to replace it verbatim.
+func outputLanguageBlock() string {
+	switch v := strings.TrimSpace(os.Getenv("ARTEX_OUTPUT_LANG")); v {
+	case "off", "none", "disabled":
+		return ""
+	case "":
+		return outputLanguageDefault
+	default:
+		return v
+	}
+}
+
+const outputLanguageDefault = `【輸出語言（硬約束）】
+- 所有面向使用者的文字一律使用**繁體中文**：思考過程的敘述、規劃與意圖描述、工具調用說明、發現標題與描述、報告正文、對話回覆、資產/圖節點的可讀標籤。
+- 保持原文不譯：命令與腳本、程式碼、HTTP 請求/響應原文、日誌原文、CVE 編號、產品名、路徑與 URL、以及工具要求的固定關鍵詞（如 observed / inferred / met）。
+- 技術名詞優先使用繁體中文社群慣用寫法（例如：伺服器、網路、漏洞、資產、權限、憑證、滲透測試）。`
 
 func renderTmpl(tmpl string, vars any) (string, error) {
 	t, err := template.New("p").Option("missingkey=error").Parse(tmpl)

@@ -1,3 +1,5 @@
+import { Converter } from "opencc-js";
+
 import { chatUIMessages } from "./chat-ui-messages";
 import { errorMessages } from "./error-messages";
 import { findingMessages } from "./finding-messages";
@@ -323,14 +325,23 @@ const statuses: Record<string, readonly (readonly [string, string, string])[]> =
   ],
 };
 
+// zh-TW is derived from the zh-CN resources with OpenCC (s2twp: characters plus
+// Taiwan phrases). zh-CN stays the authored source of truth; matching keys that
+// parse backend Simplified text are never converted.
+const openccTW = Converter({ from: "cn", to: "twp" });
+// OpenCC emits the variant 賬; Taiwan standard is 帳 (帳戶/帳號/帳單).
+const toTW = (text: string) => openccTW(text).replaceAll("賬", "帳");
+
 export const resources = {
   "zh-CN": { translation: Object.fromEntries(Object.entries(messages).map(([key, pair]) => [key, pair[0]])) },
+  "zh-TW": { translation: Object.fromEntries(Object.entries(messages).map(([key, pair]) => [key, toTW(pair[0])])) },
   en: { translation: Object.fromEntries(Object.entries(messages).map(([key, pair]) => [key, pair[1]])) },
 };
 
 for (const [domain, entries] of Object.entries(statuses)) {
   for (const [value, zh, en] of entries) {
     resources["zh-CN"].translation[`status.${domain}.${value}`] = zh;
+    resources["zh-TW"].translation[`status.${domain}.${value}`] = toTW(zh);
     resources.en.translation[`status.${domain}.${value}`] = en;
   }
 }

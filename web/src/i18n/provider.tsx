@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { I18nextProvider } from "react-i18next";
 
-import { LOCALE_STORAGE_KEY, resolveLocale } from "./config";
+import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY, resolveLocale } from "./config";
 import { createAppI18n } from "./instance";
 
 export function AppI18nProvider({ children }: { children: ReactNode }) {
@@ -21,13 +21,16 @@ export function AppI18nProvider({ children }: { children: ReactNode }) {
     instance.on("languageChanged", updateDocument);
     updateDocument();
     try {
-      void instance.changeLanguage(resolveLocale(localStorage.getItem(LOCALE_STORAGE_KEY)));
+      const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
+      // No saved preference keeps the built-in default; an explicit zh-CN pick
+      // still wins.
+      if (saved) void instance.changeLanguage(resolveLocale(saved));
     } catch {
       // Language selection still works when browser storage is unavailable.
     }
     const syncPreference = (event: StorageEvent) => {
       if (event.key === LOCALE_STORAGE_KEY || event.key === null) {
-        void instance.changeLanguage(resolveLocale(event.newValue));
+        void instance.changeLanguage(resolveLocale(event.newValue ?? DEFAULT_LOCALE));
       }
     };
     window.addEventListener("storage", syncPreference);
